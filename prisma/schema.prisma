@@ -1,0 +1,137 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum DestinationType {
+  WHATSAPP_DIRECT
+  WHATSAPP_GROUP
+}
+
+enum ProviderType {
+  INFOJOBS
+  LINKEDIN
+}
+
+enum RunStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+enum DeliveryStatus {
+  PENDING
+  SENT
+  FAILED
+  SKIPPED
+}
+
+model User {
+  id             String          @id @default(cuid())
+  name           String
+  email          String          @unique
+  passwordHash   String
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  destinations   Destination[]
+  filterProfiles FilterProfile[]
+  runs           CollectionRun[]
+  deliveries     Delivery[]
+}
+
+model Destination {
+  id              String          @id @default(cuid())
+  userId          String
+  user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name            String
+  type            DestinationType
+  phoneNumber     String?
+  groupIdentifier String?
+  inviteLink      String?
+  isActive        Boolean         @default(true)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  deliveries      Delivery[]
+}
+
+model FilterProfile {
+  id               String          @id @default(cuid())
+  userId           String
+  user             User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name             String
+  keywordsInclude  String[]        @default([])
+  keywordsExclude  String[]        @default([])
+  regions          String[]        @default([])
+  modalities       String[]        @default([])
+  maxPostsPerRun   Int             @default(10)
+  onlyRecentDays   Int             @default(7)
+  isActive         Boolean         @default(true)
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  runs             CollectionRun[]
+  deliveries       Delivery[]
+}
+
+model Job {
+  id           String       @id @default(cuid())
+  provider     ProviderType
+  externalId   String
+  title        String
+  company      String?
+  location     String?
+  modality     String?
+  description  String?
+  requirements String[]     @default([])
+  url          String
+  postedAt     DateTime
+  collectedAt  DateTime     @default(now())
+  metadata     Json?
+  deliveries   Delivery[]
+
+  @@unique([provider, externalId])
+}
+
+model CollectionRun {
+  id             String       @id @default(cuid())
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  filterProfileId String
+  filterProfile  FilterProfile @relation(fields: [filterProfileId], references: [id], onDelete: Cascade)
+  provider       ProviderType
+  status         RunStatus    @default(PENDING)
+  totalCollected Int          @default(0)
+  totalMatched   Int          @default(0)
+  totalEnqueued  Int          @default(0)
+  startedAt      DateTime     @default(now())
+  finishedAt     DateTime?
+  errorMessage   String?
+  deliveries     Delivery[]
+}
+
+model Delivery {
+  id                String         @id @default(cuid())
+  userId            String
+  user              User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobId             String
+  job               Job            @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  destinationId     String
+  destination       Destination    @relation(fields: [destinationId], references: [id], onDelete: Cascade)
+  filterProfileId   String?
+  filterProfile     FilterProfile? @relation(fields: [filterProfileId], references: [id], onDelete: SetNull)
+  runId             String?
+  run               CollectionRun? @relation(fields: [runId], references: [id], onDelete: SetNull)
+  status            DeliveryStatus @default(PENDING)
+  recipient         String?
+  messagePreview    String?
+  providerMessageId String?
+  errorMessage      String?
+  createdAt         DateTime       @default(now())
+  sentAt            DateTime?
+
+  @@unique([jobId, destinationId])
+}
